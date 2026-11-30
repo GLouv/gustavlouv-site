@@ -2,6 +2,8 @@
 """maal-tal.py: måler tallene til gustavlouv.com én gang i døgnet (.github/workflows/tal.yml) og skriver tal.json.
 Forsiden læser tal.json ved hvert besøg og henter desuden npm og GitHub direkte. Chrome Web Store kan kun måles her.
 Fejler en kilde, beholdes det forrige tal for netop den kilde, og kørslen siger det. Fejler alle, ændres intet (exit 1).
+29/11-2026 (review-team): svarer npm eller GitHub ikke, gemmes tal.json stadig med de andre tal og de forrige for den døde kilde, men
+arbejdsgangen bliver rød til sidst (kilde_fejl=1), ligesom for Chrome-tallet. Før endte det som en grøn kørsel med gamle tal og dagens dato.
 Chrome-tallet (16/11-2026, Gustav valgte «ugentlige brugere»): users-7d fra Googles Chrome Web Store API v2 med en læsenøgle
 (repoets hemmeligheder CWS_*). Svarer API'et ikke, står det forrige tal, og arbejdsgangen bliver rød til sidst (chrome_fejl=1)."""
 import datetime, json, os, pathlib, re, sys, urllib.error, urllib.parse, urllib.request
@@ -10,8 +12,8 @@ ROD = pathlib.Path(__file__).resolve().parents[2]
 FIL = ROD / "tal.json"
 UA = {"User-Agent": "gustavlouv-tal/1.0 (+https://gustavlouv.com)", "Accept-Language": "en-US,en;q=0.9"}
 BUTIK = "https://chromewebstore.google.com/detail/agent360-browser-mcp/jdehgalffmffhfhmmhaokfbfnafnmgcl?hl=en"
-PAKKER = {"browser": ("@agent360/browser-mcp", "2026-04-02", "Agent360dk/browser-mcp"),
-          "computer": ("@agent360/computer-mcp", "2026-09-18", "Agent360dk/computerMCP")}
+PAKKER = {"browser": ("@agent360/browser-mcp", "2026-04-02", "agent360dev/browser-mcp"),
+          "computer": ("@agent360/computer-mcp", "2026-09-18", "agent360dev/computerMCP")}
 CWS_NOEGLER = ("CWS_CLIENT_ID", "CWS_CLIENT_SECRET", "CWS_REFRESH_TOKEN", "CWS_PUBLISHER_ID", "CWS_EXTENSION_ID")
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 CWS_API = "https://chromewebstore.googleapis.com"
@@ -72,7 +74,7 @@ def main():
     gl = json.loads(FIL.read_text(encoding="utf-8")) if FIL.exists() else {}
     idag = datetime.date.today()
     ny = {"maalt": idag.isoformat(), "cws": gl.get("cws"), "cws_dato": gl.get("cws_dato"), "cws_butik": gl.get("cws_butik")}
-    ok, fejl, chrome_fejl = 0, [], None
+    ok, fejl, chrome_fejl, kilde_fejl = 0, [], None, []
     try:
         ny["cws"], d = ugentlige_brugere({k: os.environ.get(k, "") for k in CWS_NOEGLER}, idag)
         ny["cws_dato"] = d.isoformat()
@@ -112,12 +114,14 @@ def main():
             ok += 1
         except Exception as e:
             fejl.append(f"{navn} npm: {e!r}")
+            kilde_fejl.append(f"{navn} npm")
         try:
             r = hent(f"https://api.github.com/repos/{repo}")
             d["stjerner"], d["forks"] = int(r["stargazers_count"]), int(r["forks_count"])
             ok += 1
         except Exception as e:
             fejl.append(f"{navn} GitHub: {e!r}")
+            kilde_fejl.append(f"{navn} GitHub")
         ny[navn] = d
     for f in fejl:
         print(f"::warning::{f}")
@@ -132,6 +136,11 @@ def main():
         if os.environ.get("GITHUB_OUTPUT"):
             with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
                 f.write("chrome_fejl=1\n")
+    if kilde_fejl:  # samme vej som Chrome-tallet: tal.json er gemt med de forrige tal for kilden, og sidste trin bliver rødt (tal.yml læser kilde_fejl)
+        print(f"::error::Svarede ikke: {', '.join(kilde_fejl)}. tal.json har de forrige tal for dem.")
+        if os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+                f.write("kilde_fejl=1\n" + f"kilder={', '.join(kilde_fejl)}\n")
 
 
 if __name__ == "__main__":
