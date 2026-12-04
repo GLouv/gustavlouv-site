@@ -1,0 +1,56 @@
+# Dagligt tjek af, at open source-tallene på alle offentlige flader stadig opdaterer sig selv (Gustav 4/12-2026: «sørg for
+# opensource tallene altid er opdateret over alt»): gustavlouv.com (tal.json, / og /en/), browsermcp.dev, computermcp.dev og
+# agent360.dk/browser-mcp. Kun læsning; reglerne står øverst i .github/scripts/flader-tal.py.
+# Findes fordi browsermcp.dev's daglige tal-job var rødt 28/11-4/12 (main beskyttet), uden at nogen hørte det.
+# Rødt bliver en issue «vagt roed: flader» tildelt GLouv (samme vagt-besked.sh som Tal); grønt lukker den igen.
+# Kører efter nattens tal-job (Tal 04.17 UTC, browser-mcp og computerMCP 05.17 UTC; GitHub starter dem ofte op til en time senere).
+# Kørslen står grøn, når fundene er lagt i issuen: issuen er beskeden, og GitHub ville ellers sende en mail om den fejlede kørsel
+# hver morgen, også når fundene er de samme (review 4/12, fund 5). Kørslen bliver rød, hvis issuen ikke kan skrives.
+# Prøv beskeden e2e: Actions → Flader → Run workflow → proeve: roed (lukkes af næste grønne kørsel).
+name: Flader
+on:
+  schedule:
+    - cron: "47 7 * * *"
+  workflow_dispatch:
+    inputs:
+      proeve:
+        description: "roed = send en prøvebesked (issue), så du ser, at den når frem"
+        type: choice
+        options: [nej, roed]
+        default: nej
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: flader
+  cancel-in-progress: false
+jobs:
+  tjek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Mål tallene på alle flader
+        id: tjek
+        continue-on-error: true  # et rødt tjek giver fund i issuen (sidste trin), ikke en fejlet kørsel
+        timeout-minutes: 12      # flader-tal.py stopper nye forsøg efter 4 min; værste tilfælde ca. 11 min
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/flader-tal.py fund.txt
+      - name: Besked til Gustav ved rødt, luk ved grønt
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VAGT_EJER: GLouv
+          TJEK: ${{ steps.tjek.outcome }}
+          PROEVE: ${{ inputs.proeve }}
+        run: |
+          touch fund.txt
+          [ "$PROEVE" = roed ] && echo "PRØVE: bestilt i hånden under Actions → Flader. Lukker sig selv ved næste grønne kørsel." >> fund.txt
+          [ "$TJEK" = success ] || [ -s fund.txt ] || echo "Tjekket stoppede uden fund (trinnet «Mål tallene på alle flader»: $TJEK). Åbn kørslen." >> fund.txt
+          if [ ! -s fund.txt ]; then  # linjen over sikrer et fund, når tjekket ikke blev grønt
+            bash .github/scripts/vagt-besked.sh flader ok
+          else
+            bash .github/scripts/vagt-besked.sh flader roed fund.txt
+            echo "::warning::Rødt: fundene står i issuen «vagt roed: flader»."
+          fi

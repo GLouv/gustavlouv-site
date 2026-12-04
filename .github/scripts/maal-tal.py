@@ -6,7 +6,7 @@ Fejler en kilde, beholdes det forrige tal for netop den kilde, og kørslen siger
 arbejdsgangen bliver rød til sidst (kilde_fejl=1), ligesom for Chrome-tallet. Før endte det som en grøn kørsel med gamle tal og dagens dato.
 Chrome-tallet (16/11-2026, Gustav valgte «ugentlige brugere»): users-7d fra Googles Chrome Web Store API v2 med en læsenøgle
 (repoets hemmeligheder CWS_*). Svarer API'et ikke, står det forrige tal, og arbejdsgangen bliver rød til sidst (chrome_fejl=1)."""
-import datetime, json, os, pathlib, re, sys, urllib.error, urllib.parse, urllib.request
+import datetime, json, os, pathlib, re, sys, time, urllib.error, urllib.parse, urllib.request
 
 ROD = pathlib.Path(__file__).resolve().parents[2]
 FIL = ROD / "tal.json"
@@ -17,6 +17,9 @@ PAKKER = {"browser": ("@agent360/browser-mcp", "2026-04-02", "agent360dev/browse
 CWS_NOEGLER = ("CWS_CLIENT_ID", "CWS_CLIENT_SECRET", "CWS_REFRESH_TOKEN", "CWS_PUBLISHER_ID", "CWS_EXTENSION_ID")
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 CWS_API = "https://chromewebstore.googleapis.com"
+FORSOEG = (0, 5, 15)  # sekunder før hvert forsøg i hent()
+FRIST_S = 240  # efter så mange sekunder gives der ikke flere nye forsøg (arbejdsgangens loft er 10 min); hvert kald får stadig sit første
+FRIST = None   # sættes af main()
 
 
 def ugentlige_brugere(n, idag):
@@ -61,16 +64,35 @@ def ugentlige_brugere(n, idag):
     return bedst
 
 
-def hent(url, json_=True):
+def hent(url, json_=True, sov=time.sleep, aabn=urllib.request.urlopen, tid=time.monotonic):
+    """4/12-2026: 3 forsøg ved timeout, netfejl, 429 og 5xx (npm svarede ikke én gang i nat, og hele kørslen blev rød
+    med en mail til Gustav). Andre HTTP-fejl (fx 404) fejler straks. Svarer kilden ikke på 3 forsøg, går det som før.
+    Efter FRIST_S sekunder i alt gives ingen nye forsøg, så tal.json når at blive gemt før arbejdsgangens loft (review 4/12, fund 7)."""
     h = dict(UA)
     if url.startswith("https://api.github.com/") and os.environ.get("GH_TOKEN"):
         h["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
-    with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=30) as r:
-        s = r.read().decode("utf-8", "replace")
-    return json.loads(s) if json_ else s
+    sidst = None
+    for vent in FORSOEG:
+        if vent:
+            if FRIST is not None and tid() + vent > FRIST:
+                break
+            sov(vent)
+        try:
+            with aabn(urllib.request.Request(url, headers=h), timeout=30) as r:
+                s = r.read().decode("utf-8", "replace")
+            return json.loads(s) if json_ else s
+        except urllib.error.HTTPError as e:
+            if e.code != 429 and e.code < 500:
+                raise
+            sidst = e
+        except (urllib.error.URLError, TimeoutError, ConnectionError, OSError) as e:
+            sidst = e
+    raise sidst
 
 
 def main():
+    global FRIST
+    FRIST = time.monotonic() + FRIST_S
     gl = json.loads(FIL.read_text(encoding="utf-8")) if FIL.exists() else {}
     idag = datetime.date.today()
     ny = {"maalt": idag.isoformat(), "cws": gl.get("cws"), "cws_dato": gl.get("cws_dato"), "cws_butik": gl.get("cws_butik")}
