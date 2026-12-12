@@ -1,17 +1,17 @@
 {
- "maalt": "2026-12-11",
- "cws": 3247,
- "cws_dato": "2026-12-10",
+ "maalt": "2026-12-12",
+ "cws": 3257,
+ "cws_dato": "2026-12-11",
  "cws_butik": 3000,
  "browser": {
-  "npm_i_alt": 29369,
-  "npm_30_dage": 5959,
+  "npm_i_alt": 30265,
+  "npm_30_dage": 6761,
   "stjerner": 71,
   "forks": 19
  },
  "computer": {
-  "npm_i_alt": 1252,
-  "npm_30_dage": 701,
+  "npm_i_alt": 1281,
+  "npm_30_dage": 713,
   "stjerner": 1,
   "forks": 0
  }
