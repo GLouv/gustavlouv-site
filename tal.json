@@ -4,14 +4,14 @@
  "cws_dato": "2026-12-14",
  "cws_butik": 3000,
  "browser": {
-  "npm_i_alt": 31136,
-  "npm_30_dage": 7297,
+  "npm_i_alt": 31437,
+  "npm_30_dage": 7547,
   "stjerner": 71,
-  "forks": 19
+  "forks": 20
  },
  "computer": {
-  "npm_i_alt": 1320,
-  "npm_30_dage": 716,
+  "npm_i_alt": 1332,
+  "npm_30_dage": 721,
   "stjerner": 1,
   "forks": 0
  }
